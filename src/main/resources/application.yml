@@ -13,6 +13,10 @@ spring:
     enabled: true
 
 # Comma-separated tenant:key pairs. Empty means every API call is refused.
+# list health and metrics in Swagger UI too
+springdoc:
+  show-actuator: true
+
 app:
   api-keys: ${API_KEYS:}
 
