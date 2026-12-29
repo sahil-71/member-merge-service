@@ -1,0 +1,84 @@
+package com.magnoliabay.membermerge.entity;
+
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import com.magnoliabay.membermerge.dto.MemberRecord;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+/** One merged member per (tenant, member_key). Column names follow Spring's snake_case naming. */
+@Entity
+@Table(name = "member")
+public class MemberEntity {
+
+	@Id
+	@GeneratedValue(strategy = GenerationType.UUID)
+	private UUID id;
+
+	private String tenantId;
+	private String memberKey;
+	private String firstName;
+	private String lastName;
+	private String sex;
+	private Integer birthYear;
+	private String preferredLanguage;
+	private String phone;
+	private String careManager;
+	private String riskLevel;
+	private List<String> reportedGaps = new ArrayList<>();
+	/** Set by MemberRepository.recomputeOpenGaps, from the reported gaps and the claims. */
+	private List<String> openGaps = new ArrayList<>();
+	private OffsetDateTime lastContactAt;
+	private String lastContactOutcome;
+	private Boolean optedOut;
+	private LocalDate optOutAsOf;
+	private LocalDate deceasedDate;
+	private LocalDate snapshotDate;
+	private String payloadHash;
+	private OffsetDateTime updatedAt;
+
+	protected MemberEntity() {
+	}
+
+	public MemberEntity(String tenantId, MemberRecord record) {
+		this.tenantId = tenantId;
+		this.memberKey = record.memberKey();
+		apply(record);
+	}
+
+	public void apply(MemberRecord r) {
+		firstName = r.firstName();
+		lastName = r.lastName();
+		sex = r.sex();
+		birthYear = r.birthYear();
+		preferredLanguage = r.preferredLanguage();
+		phone = r.phone();
+		careManager = r.careManager();
+		riskLevel = r.riskLevel();
+		reportedGaps = new ArrayList<>(r.reportedGaps());
+		lastContactAt = r.lastContactAt();
+		lastContactOutcome = r.lastContactOutcome();
+		optedOut = r.optedOut();
+		optOutAsOf = r.optOutAsOf();
+		deceasedDate = r.deceasedDate();
+		snapshotDate = r.snapshotDate();
+		payloadHash = r.payloadHash();
+		updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
+	}
+
+	public MemberRecord toRecord() {
+		return new MemberRecord(memberKey, firstName, lastName, sex, birthYear, preferredLanguage, phone, careManager,
+				riskLevel, List.copyOf(reportedGaps),
+				lastContactAt == null ? null : lastContactAt.withOffsetSameInstant(ZoneOffset.UTC), lastContactOutcome,
+				optedOut, optOutAsOf, deceasedDate, snapshotDate, payloadHash);
+	}
+}

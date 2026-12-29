@@ -25,6 +25,7 @@ services:
       DB_URL: jdbc:postgresql://db:5432/membermerge
       DB_USER: ${DB_USER:-membermerge}
       DB_PASSWORD: ${DB_PASSWORD:-membermerge}
+      API_KEYS: ${API_KEYS:-magnolia:dev-magnolia-key,harbor:dev-harbor-key}
     ports:
       - "8080:8080"
 

@@ -12,6 +12,10 @@ spring:
   flyway:
     enabled: true
 
+# Comma-separated tenant:key pairs. Empty means every API call is refused.
+app:
+  api-keys: ${API_KEYS:}
+
 management:
   endpoints:
     web:
