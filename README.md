@@ -130,7 +130,7 @@ Java 21, Spring Boot 4, Maven, Spring Data JPA, Flyway, PostgreSQL 16.
 
 **Retries and replays:** delivery is at least once, which is safe because repeats are already no-ops. Failed batches retry with backoff, then go to a dead-letter queue.
 
-**Store:** Postgres gives the transactions and constraints that enforce idempotency. It gives up easy horizontal write scaling and fuzzy search. At 120 tenants I would partition by tenant, add read replicas, cache total counts and, if one primary cannot absorb writes, shard by tenant.
+**Store:** Postgres. Its transactions and unique constraints enforce idempotency. It gives up easy horizontal write scaling: all writes go to one primary, and large total counts become slow. With 5M records per tenant arriving from about 120 feeds, I would partition tables by tenant, add read replicas, cache counts and, if one primary cannot absorb writes, shard by tenant.
 
 ## AI-usage note
 I used Claude Code (Claude) to plan, write the code, tests and documents, and run builds. One AI output we fixed: while moving the page-size check into a shared method, Claude's edit made the method call itself. It compiled, but the worklist returned nothing when run against the data; the logs showed a StackOverflowError. I made the scope and design decisions: blank opt-out means contactable, layered packages, Spring Data JPA over JDBC, a care manager table, enums, Swagger, a Postgres image that accepts my timezone, permanent phone opt-outs, and local-only deployment. I reviewed the work step by step.
