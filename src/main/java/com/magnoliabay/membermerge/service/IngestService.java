@@ -23,7 +23,9 @@ import com.magnoliabay.membermerge.dto.ClaimFeedRequest;
 import com.magnoliabay.membermerge.dto.IngestResponse;
 import com.magnoliabay.membermerge.dto.MemberPageRequest;
 import com.magnoliabay.membermerge.dto.MemberRecord;
+import com.magnoliabay.membermerge.entity.CareManagerEntity;
 import com.magnoliabay.membermerge.entity.MemberEntity;
+import com.magnoliabay.membermerge.repository.CareManagerRepository;
 import com.magnoliabay.membermerge.exception.BadRequestException;
 
 import tools.jackson.databind.JsonNode;
@@ -36,12 +38,15 @@ public class IngestService {
 
 	private final MemberRepository members;
 	private final ClaimRepository claims;
+	private final CareManagerRepository careManagers;
 	private final IngestRepository ingest;
 	private final JsonMapper json;
 
-	IngestService(MemberRepository members, ClaimRepository claims, IngestRepository ingest, JsonMapper json) {
+	IngestService(MemberRepository members, ClaimRepository claims, CareManagerRepository careManagers,
+			IngestRepository ingest, JsonMapper json) {
 		this.members = members;
 		this.claims = claims;
+		this.careManagers = careManagers;
 		this.ingest = ingest;
 		this.json = json;
 	}
@@ -68,7 +73,7 @@ public class IngestService {
 					incoming.lastContactAt());
 			Optional<MemberEntity> stored = members.findByTenantIdAndMemberKey(tenant, incoming.memberKey());
 			if (stored.isEmpty()) {
-				members.save(new MemberEntity(tenant, incoming));
+				members.save(new MemberEntity(tenant, incoming, careManager(tenant, incoming.careManager())));
 				created++;
 			}
 			else if (MemberMerge.conflicts(stored.get().toRecord(), incoming)) {
@@ -83,7 +88,8 @@ public class IngestService {
 					unchanged++;
 				}
 				else {
-					stored.get().apply(merged); // saved by JPA when the transaction commits
+					// saved by JPA when the transaction commits
+					stored.get().apply(merged, careManager(tenant, merged.careManager()));
 					updated++;
 				}
 			}
@@ -120,6 +126,14 @@ public class IngestService {
 		log.info("claim ingest: received={} created={} unchanged={} rejected={}", data.size(), created, unchanged,
 				rejected);
 		return new IngestResponse(data.size(), created, 0, unchanged, rejected, 0);
+	}
+
+	private CareManagerEntity careManager(String tenant, String name) {
+		if (name == null) {
+			return null;
+		}
+		careManagers.insertIfNew(tenant, name);
+		return careManagers.findByTenantIdAndName(tenant, name).orElseThrow();
 	}
 
 	private void reject(String tenant, String kind, Exception e, String payload, String hash) {

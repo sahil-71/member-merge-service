@@ -15,6 +15,11 @@ public class GlobalExceptionHandler {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
 	}
 
+	@ExceptionHandler(NotFoundException.class)
+	ProblemDetail notFound() {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "not found");
+	}
+
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	ProblemDetail unreadableBody() {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "body is not valid JSON for this endpoint");

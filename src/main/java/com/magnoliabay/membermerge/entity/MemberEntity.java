@@ -10,9 +10,12 @@ import java.util.UUID;
 import com.magnoliabay.membermerge.dto.MemberRecord;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 /** One merged member per (tenant, member_key). Column names follow Spring's snake_case naming. */
@@ -32,7 +35,9 @@ public class MemberEntity {
 	private Integer birthYear;
 	private String preferredLanguage;
 	private String phone;
-	private String careManager;
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "care_manager_id")
+	private CareManagerEntity careManager;
 	private String riskLevel;
 	private List<String> reportedGaps = new ArrayList<>();
 	/** Set by MemberRepository.recomputeOpenGaps, from the reported gaps and the claims. */
@@ -49,20 +54,20 @@ public class MemberEntity {
 	protected MemberEntity() {
 	}
 
-	public MemberEntity(String tenantId, MemberRecord record) {
+	public MemberEntity(String tenantId, MemberRecord record, CareManagerEntity careManager) {
 		this.tenantId = tenantId;
 		this.memberKey = record.memberKey();
-		apply(record);
+		apply(record, careManager);
 	}
 
-	public void apply(MemberRecord r) {
+	public void apply(MemberRecord r, CareManagerEntity manager) {
 		firstName = r.firstName();
 		lastName = r.lastName();
 		sex = r.sex();
 		birthYear = r.birthYear();
 		preferredLanguage = r.preferredLanguage();
 		phone = r.phone();
-		careManager = r.careManager();
+		careManager = manager;
 		riskLevel = r.riskLevel();
 		reportedGaps = new ArrayList<>(r.reportedGaps());
 		lastContactAt = r.lastContactAt();
@@ -76,9 +81,70 @@ public class MemberEntity {
 	}
 
 	public MemberRecord toRecord() {
-		return new MemberRecord(memberKey, firstName, lastName, sex, birthYear, preferredLanguage, phone, careManager,
+		return new MemberRecord(memberKey, firstName, lastName, sex, birthYear, preferredLanguage, phone,
+				careManager == null ? null : careManager.getName(),
 				riskLevel, List.copyOf(reportedGaps),
 				lastContactAt == null ? null : lastContactAt.withOffsetSameInstant(ZoneOffset.UTC), lastContactOutcome,
 				optedOut, optOutAsOf, deceasedDate, snapshotDate, payloadHash);
+	}
+
+	public UUID getId() {
+		return id;
+	}
+
+	public String getMemberKey() {
+		return memberKey;
+	}
+
+	public String getFirstName() {
+		return firstName;
+	}
+
+	public String getLastName() {
+		return lastName;
+	}
+
+	public String getSex() {
+		return sex;
+	}
+
+	public Integer getBirthYear() {
+		return birthYear;
+	}
+
+	public String getPreferredLanguage() {
+		return preferredLanguage;
+	}
+
+	public String getPhone() {
+		return phone;
+	}
+
+	public CareManagerEntity getCareManager() {
+		return careManager;
+	}
+
+	public String getRiskLevel() {
+		return riskLevel;
+	}
+
+	public List<String> getOpenGaps() {
+		return openGaps;
+	}
+
+	public OffsetDateTime getLastContactAt() {
+		return lastContactAt;
+	}
+
+	public String getLastContactOutcome() {
+		return lastContactOutcome;
+	}
+
+	public Boolean getOptedOut() {
+		return optedOut;
+	}
+
+	public LocalDate getDeceasedDate() {
+		return deceasedDate;
 	}
 }

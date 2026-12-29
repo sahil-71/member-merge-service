@@ -3,7 +3,7 @@
 Ingest-and-merge service for Magnolia Bay Health Partners ACO (fictional; all data synthetic).
 
 ## Status
-Member and claim ingest work. Member lookup, lists, worklist, outcome logging and the status page are **not implemented yet**.
+Ingest, member lookup and member lists work. The worklist, outcome logging and status page are **not implemented yet**.
 
 ## Ingest
 Every call needs an `X-API-Key`; the key decides which ACO the data belongs to. Docker Compose sets development keys (`dev-magnolia-key`, `dev-harbor-key`). Elsewhere set `API_KEYS=tenant:key,tenant:key`; with none set, every API call is refused.
@@ -23,6 +23,18 @@ Sending the same file again changes nothing.
 - A claim marked `closes_gap` with a 2026 service date closes the gap, even if it arrives before the member. The feed has no blood pressure values, so this label is trusted.
 - Same `member_key` with a different sex or birth year is held for review.
 - Unusable records are stored with a reason, not dropped.
+
+## Member lookup and lists
+| Call | Returns |
+|---|---|
+| `GET /api/v1/care-managers` | Care managers with IDs and member counts |
+| `GET /api/v1/members?careManagerId={id}&page=0&size=50` | A page of members, sorted by name; the filter is optional, size is at most 100 |
+| `GET /api/v1/members/{id}` | One member |
+| `POST /api/v1/members/search` with `{"memberKey":"..."}` | One member, keeping the key out of URLs and logs |
+
+`{id}` is an internal ID. Another ACO's records return 404. Each member shows whether they can be contacted and, if not, why (`DECEASED`, `OPTED_OUT`, `NO_OPEN_GAPS`).
+
+The source gives care managers by name only, so one care manager is created per name within an ACO. Two people with the same name would be merged; a staff directory or source ID would fix that.
 
 ## Run with Docker (app + separate database)
 Needs only Docker.

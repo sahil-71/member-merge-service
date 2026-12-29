@@ -36,7 +36,7 @@ class IngestApiTest {
 
 	@BeforeEach
 	void clean() {
-		db.sql("TRUNCATE member, claim, rejected_record, review_queue, raw_source_record CASCADE").update();
+		db.sql("TRUNCATE member, care_manager, claim, rejected_record, review_queue, raw_source_record CASCADE").update();
 	}
 
 	private static String member(String key, String sex, String phone) {

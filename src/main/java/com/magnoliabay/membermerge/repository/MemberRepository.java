@@ -3,6 +3,9 @@ package com.magnoliabay.membermerge.repository;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -13,7 +16,17 @@ import com.magnoliabay.membermerge.entity.MemberEntity;
 /** Merged members. Every query must be scoped by tenant. */
 public interface MemberRepository extends JpaRepository<MemberEntity, UUID> {
 
+	@EntityGraph(attributePaths = "careManager")
 	Optional<MemberEntity> findByTenantIdAndMemberKey(String tenantId, String memberKey);
+
+	@EntityGraph(attributePaths = "careManager")
+	Optional<MemberEntity> findByTenantIdAndId(String tenantId, UUID id);
+
+	@EntityGraph(attributePaths = "careManager")
+	Page<MemberEntity> findByTenantId(String tenantId, Pageable pageable);
+
+	@EntityGraph(attributePaths = "careManager")
+	Page<MemberEntity> findByTenantIdAndCareManagerId(String tenantId, UUID careManagerId, Pageable pageable);
 
 	/** Recomputed from source facts, so it is safe to repeat and works whichever file arrived first. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
