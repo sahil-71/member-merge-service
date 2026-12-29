@@ -122,15 +122,15 @@ Not built: deployment to a host, matching without `member_key` (every record has
 Java 21, Spring Boot 4, Maven, Spring Data JPA, Flyway, PostgreSQL 16.
 
 ## Architecture note: 5M records per tenant
-*Design only; today ingest is synchronous.*
+**Built today:** one Spring Boot service and one Postgres database. Ingest is synchronous: each page or claims feed is cleaned, merged and saved in one transaction, under a per-tenant lock. Payload hashes and unique constraints turn repeated records and claims into no-ops. Normal merges do not depend on arrival order; records with a conflicting sex or birth year are held for review. Unusable records are saved with a reason. The member list and worklist are indexed in their sort order. There is no queue yet, and nothing has been load-tested.
 
-**Flow:** the upload API writes each file to object storage, records an ingest job and returns 202. Workers split it into batches of about 1,000 records on a queue partitioned by tenant and `member_key` hash, so one member is always processed by one worker, in order. Each batch is one transaction using bulk inserts, and recalculates gaps only for the members it touched.
+**To scale (proposed):** uploads are stored as files, and the API returns 202 with a job ID. A splitter publishes batches of about 1,000 records to a queue partitioned by tenant and a hash of `member_key`, so one member's records reach one worker, in order.
 
-**Backpressure:** workers pull at their own pace with a fixed concurrency and database pool. The producer pauses when queue depth passes a limit, and uploads return 429 with Retry-After. Per-tenant quotas stop one ACO starving others. The vendor pull stays within 5 requests per second and resumes from its last page.
+**Backpressure:** workers pull at their own pace with fixed concurrency and database connections. When queue depth passes a limit, the splitter pauses and new uploads receive 429 with Retry-After. Per-tenant quotas stop one ACO starving others.
 
-**Retries and replays:** delivery is at least once. Payload hashes and unique keys make repeats no-ops, and merging does not depend on arrival order. Failed batches retry with backoff, then go to a dead-letter queue. The per-tenant lock used today would become per partition.
+**Retries and replays:** delivery is at least once, which is safe because repeats are already no-ops. Failed batches retry with backoff, then go to a dead-letter queue.
 
-**Store:** Postgres gives constraints and transactions that enforce idempotency. It gives up easy horizontal write scaling and fuzzy search. The lists are indexed in their sort order; at 120 tenants I would also partition by tenant and add read replicas.
+**Store:** Postgres gives the transactions and constraints that enforce idempotency. It gives up easy horizontal write scaling and fuzzy search. At 120 tenants I would partition by tenant, add read replicas, cache total counts and, if one primary cannot absorb writes, shard by tenant.
 
 ## AI-usage note
 I used Claude Code (Claude) to plan, write the code, tests and documents, and run builds. One AI output we fixed: while moving the page-size check into a shared method, Claude's edit made the method call itself. It compiled, but the worklist returned nothing when run against the data; the logs showed a StackOverflowError. I made the scope and design decisions: blank opt-out means contactable, layered packages, Spring Data JPA over JDBC, a care manager table, enums, Swagger, a Postgres image that accepts my timezone, permanent phone opt-outs, and local-only deployment. I reviewed the work step by step.
