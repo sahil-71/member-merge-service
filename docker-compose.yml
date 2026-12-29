@@ -1,0 +1,32 @@
+services:
+  db:
+    # bookworm still accepts legacy zone names (e.g. Asia/Calcutta) that some database clients send
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: membermerge
+      POSTGRES_USER: ${DB_USER:-membermerge}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-membermerge}
+    ports:
+      - "5432:5432"
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-membermerge} -d membermerge"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/membermerge
+      DB_USER: ${DB_USER:-membermerge}
+      DB_PASSWORD: ${DB_PASSWORD:-membermerge}
+    ports:
+      - "8080:8080"
+
+volumes:
+  dbdata:

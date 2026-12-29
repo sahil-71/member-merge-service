@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: member-merge-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/membermerge}
+    username: ${DB_USER:membermerge}
+    password: ${DB_PASSWORD:membermerge}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+server:
+  port: ${PORT:8080}
+
+# PHI rule: never log member data. Keep logging at INFO and log opaque ids only.
+logging:
+  level:
+    root: INFO
