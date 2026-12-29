@@ -115,3 +115,17 @@ Not built: deployment to a host, matching without `member_key` (every record has
 
 ## Stack
 Java 21, Spring Boot 4, Maven, Spring Data JPA, Flyway, PostgreSQL 16.
+
+## Architecture note: 5M records per tenant
+*Design only; today ingest is synchronous.*
+
+**Flow:** the upload API writes each file to object storage, records an ingest job and returns 202. Workers split it into batches of about 1,000 records on a queue partitioned by tenant and `member_key` hash, so one member is always processed by one worker, in order. Each batch is one transaction using bulk inserts, and recalculates gaps only for the members it touched.
+
+**Backpressure:** workers pull at their own pace with a fixed concurrency and database pool. The producer pauses when queue depth passes a limit, and uploads return 429 with Retry-After. Per-tenant quotas stop one ACO starving others. The vendor pull stays within 5 requests per second and resumes from its last page.
+
+**Retries and replays:** delivery is at least once. Payload hashes and unique keys make repeats no-ops, and merging does not depend on arrival order. Failed batches retry with backoff, then go to a dead-letter queue. The per-tenant lock used today would become per partition.
+
+**Store:** Postgres gives constraints and transactions that enforce idempotency. It gives up easy horizontal write scaling and fuzzy search. The lists are indexed in their sort order; at 120 tenants I would also partition by tenant and add read replicas.
+
+## AI-usage note
+I used Claude Code (Claude) to plan, write the code, tests and documents, and run builds. One AI output we fixed: while moving the page-size check into a shared method, Claude's edit made the method call itself. It compiled, but the worklist returned nothing when run against the data; the logs showed a StackOverflowError. I made the scope and design decisions: blank opt-out means contactable, layered packages, Spring Data JPA over JDBC, a care manager table, enums, Swagger, a Postgres image that accepts my timezone, permanent phone opt-outs, and local-only deployment. I reviewed the work step by step.
