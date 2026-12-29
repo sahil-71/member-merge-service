@@ -13,6 +13,7 @@ import com.magnoliabay.membermerge.dto.CareManagerResponse;
 import com.magnoliabay.membermerge.dto.MemberPageResponse;
 import com.magnoliabay.membermerge.dto.MemberResponse;
 import com.magnoliabay.membermerge.entity.MemberEntity;
+import com.magnoliabay.membermerge.enums.ContactBlocker;
 import com.magnoliabay.membermerge.exception.BadRequestException;
 import com.magnoliabay.membermerge.exception.NotFoundException;
 import com.magnoliabay.membermerge.repository.CareManagerRepository;
@@ -46,9 +47,7 @@ public class MemberService {
 	}
 
 	public MemberPageResponse list(String tenant, UUID careManagerId, int page, int size) {
-		if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
-			throw new BadRequestException("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
-		}
+		checkPage(page, size);
 		PageRequest request = PageRequest.of(page, size, Sort.by("lastName", "firstName", "id"));
 		Page<MemberEntity> found = careManagerId == null ? members.findByTenantId(tenant, request)
 				: members.findByTenantIdAndCareManagerId(tenant, careManagerId, request);
@@ -60,9 +59,15 @@ public class MemberService {
 		return careManagers.summaries(tenant);
 	}
 
-	private static MemberResponse response(MemberEntity m) {
+	static void checkPage(int page, int size) {
+		if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+			throw new BadRequestException("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
+		}
+	}
+
+	static MemberResponse response(MemberEntity m) {
 		var manager = m.getCareManager();
-		List<String> blockers = Contactability.blockers(m);
+		List<ContactBlocker> blockers = Contactability.blockers(m);
 		return new MemberResponse(m.getId(), m.getMemberKey(), m.getFirstName(), m.getLastName(), m.getSex(),
 				m.getBirthYear(), m.getPreferredLanguage(), m.getPhone(), manager == null ? null : manager.getId(),
 				manager == null ? null : manager.getName(), m.getRiskLevel(), List.copyOf(m.getOpenGaps()),

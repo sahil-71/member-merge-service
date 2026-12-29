@@ -3,7 +3,7 @@
 Ingest-and-merge service for Magnolia Bay Health Partners ACO (fictional; all data synthetic).
 
 ## Status
-Ingest, member lookup and member lists work. The worklist, outcome logging and status page are **not implemented yet**.
+Ingest, member lookup, lists, the worklist and outcome logging work. The status page is **not implemented yet**.
 
 ## Ingest
 Every call needs an `X-API-Key`; the key decides which ACO the data belongs to. Docker Compose sets development keys (`dev-magnolia-key`, `dev-harbor-key`). Elsewhere set `API_KEYS=tenant:key,tenant:key`; with none set, every API call is refused.
@@ -35,6 +35,17 @@ Sending the same file again changes nothing.
 `{id}` is an internal ID. Another ACO's records return 404. Each member shows whether they can be contacted and, if not, why (`DECEASED`, `OPTED_OUT`, `NO_OPEN_GAPS`).
 
 The source gives care managers by name only, so one care manager is created per name within an ACO. Two people with the same name would be merged; a staff directory or source ID would fix that.
+
+## Try it in the browser
+Swagger UI is at `/swagger-ui.html` (locally http://localhost:8080/swagger-ui.html). Click **Authorize** and enter an API key.
+
+## Worklist
+`GET /api/v1/worklist?careManagerId={id}&page=0&size=50` returns members to contact, most urgent first. Deceased, opted-out and members with no open gaps are left off. Order: risk level, then (within a level) wrong numbers last, then more open gaps, then never contacted or longest since contact. Each entry lists the reasons for its rank and any warnings.
+
+## Outcome logging
+`POST /api/v1/members/{id}/outcomes` with header `Idempotency-Key` and body `{"outcome":"reached","occurredAt":"2026-12-29T10:00:00Z"}`.
+Outcomes: `reached`, `voicemail`, `no_answer`, `wrong_number`, `opted_out`. `occurredAt` is optional and cannot be in the future.
+The latest outcome becomes the member's last contact, which changes their worklist position. `opted_out` removes them from the worklist immediately and permanently: no later export can reverse it. Repeating a call with the same key saves nothing (200 instead of 201); reusing a key for something else returns 409.
 
 ## Run with Docker (app + separate database)
 Needs only Docker.

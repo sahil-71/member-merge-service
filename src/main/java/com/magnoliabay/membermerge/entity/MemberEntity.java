@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.magnoliabay.membermerge.dto.MemberRecord;
+import com.magnoliabay.membermerge.enums.OutreachOutcome;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -45,6 +46,8 @@ public class MemberEntity {
 	private OffsetDateTime lastContactAt;
 	private String lastContactOutcome;
 	private Boolean optedOut;
+	/** Set only by a logged outcome. Ingest never changes it. */
+	private boolean optedOutByOutreach;
 	private LocalDate optOutAsOf;
 	private LocalDate deceasedDate;
 	private LocalDate snapshotDate;
@@ -140,11 +143,27 @@ public class MemberEntity {
 		return lastContactOutcome;
 	}
 
+	public boolean isOptedOutByOutreach() {
+		return optedOutByOutreach;
+	}
+
 	public Boolean getOptedOut() {
 		return optedOut;
 	}
 
 	public LocalDate getDeceasedDate() {
 		return deceasedDate;
+	}
+
+	/** An outcome logged by a care manager or agent. */
+	public void recordOutcome(OutreachOutcome outcome, OffsetDateTime occurredAt) {
+		if (lastContactAt == null || occurredAt.isAfter(lastContactAt)) {
+			lastContactAt = occurredAt;
+			lastContactOutcome = outcome.value();
+		}
+		if (outcome == OutreachOutcome.OPTED_OUT) {
+			optedOutByOutreach = true;
+		}
+		updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
 	}
 }

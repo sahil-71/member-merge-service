@@ -40,4 +40,26 @@ public interface MemberRepository extends JpaRepository<MemberEntity, UUID> {
 			      FROM member x WHERE x.tenant_id = :tenant) g
 			WHERE m.id = g.id AND m.open_gaps IS DISTINCT FROM g.open_gaps""")
 	void recomputeOpenGaps(@Param("tenant") String tenant);
+
+	/**
+	 * Members who may be contacted, most urgent first. The filter must match Contactability and the order must match
+	 * the reasons given by WorklistService. A null careManagerId means all care managers.
+	 */
+	@Query(nativeQuery = true, value = "SELECT * " + WORKLIST_FILTER + """
+			ORDER BY CASE risk_level WHEN 'Very High' THEN 0 WHEN 'High' THEN 1 WHEN 'Moderate' THEN 2
+			             WHEN 'Low' THEN 3 ELSE 4 END,
+			         COALESCE(last_contact_outcome, '') = 'wrong_number',
+			         cardinality(open_gaps) DESC,
+			         last_contact_at ASC NULLS FIRST,
+			         id""", countQuery = "SELECT count(*) " + WORKLIST_FILTER)
+	Page<MemberEntity> worklist(@Param("tenant") String tenant, @Param("careManagerId") UUID careManagerId,
+			Pageable pageable);
+
+	String WORKLIST_FILTER = """
+			FROM member
+			WHERE tenant_id = :tenant AND deceased_date IS NULL AND opted_out IS NOT TRUE AND NOT opted_out_by_outreach
+			  AND cardinality(open_gaps) > 0
+			  AND (cast(cast(:careManagerId AS text) AS uuid) IS NULL
+			       OR care_manager_id = cast(cast(:careManagerId AS text) AS uuid))
+			""";
 }
