@@ -1,82 +1,117 @@
 # member-merge-service
 
 Ingest-and-merge service for Magnolia Bay Health Partners ACO (fictional; all data synthetic).
+It merges member exports and claims into one record per member and serves lookup, lists, a prioritised worklist and outcome logging.
 
-## Status
-Ingest, member lookup, lists, the worklist and outcome logging work. The status page is **not implemented yet**.
+**Deployment:** this service runs locally only. There is no hosted URL.
 
-## Ingest
-Every call needs an `X-API-Key`; the key decides which ACO the data belongs to. Docker Compose sets development keys (`dev-magnolia-key`, `dev-harbor-key`). Elsewhere set `API_KEYS=tenant:key,tenant:key`; with none set, every API call is refused.
+## Run locally
 
+### 1. What you need
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker with Compose), running
+- Git
+- Ports 8080 and 5432 free
+
+Java and Maven are not needed for these steps.
+
+### 2. Get the code and start it
 ```
-curl -H "X-API-Key: dev-magnolia-key" -H "Content-Type: application/json" \
-     --data-binary @members_page_1.json http://localhost:8080/api/v1/ingest/members
-curl -H "X-API-Key: dev-magnolia-key" -H "Content-Type: application/json" \
-     --data-binary @recent_claims.json http://localhost:8080/api/v1/ingest/claims
+git clone https://github.com/sahil-71/member-merge-service.git
+cd member-merge-service
+docker compose up --build -d
+```
+The first build downloads images and dependencies, so it takes a few minutes. This starts the app and a separate Postgres database; tables are created automatically.
+
+### 3. Check it is up
+Open http://localhost:8080/actuator/health. It should show `"status":"UP"`. The root address `/` has no page.
+
+### 4. Load the data
+The export files are not in this repository. From the folder that holds them:
+
+Windows (PowerShell):
+```powershell
+foreach ($i in 1..3) {
+  curl.exe -H "X-API-Key: dev-magnolia-key" -H "Content-Type: application/json" --data-binary "@members_page_$i.json" http://localhost:8080/api/v1/ingest/members
+}
+curl.exe -H "X-API-Key: dev-magnolia-key" -H "Content-Type: application/json" --data-binary "@recent_claims.json" http://localhost:8080/api/v1/ingest/claims
 ```
 
-Sending the same file again changes nothing.
+macOS or Linux:
+```bash
+for i in 1 2 3; do
+  curl -H "X-API-Key: dev-magnolia-key" -H "Content-Type: application/json" --data-binary @members_page_$i.json http://localhost:8080/api/v1/ingest/members
+done
+curl -H "X-API-Key: dev-magnolia-key" -H "Content-Type: application/json" --data-binary @recent_claims.json http://localhost:8080/api/v1/ingest/claims
+```
+Running the same commands again changes nothing: every record is reported as `unchanged`.
 
-### How data issues are handled
-- Opt-out spellings are normalised. A blank means no opt-out recorded, and the member stays contactable (to be confirmed by compliance). An unrecognised value counts as opted out.
-- Timestamps are converted to UTC. The newest snapshot wins, the latest contact wins, and a blank never erases an opt-out or date of death.
-- A claim marked `closes_gap` with a 2026 service date closes the gap, even if it arrives before the member. The feed has no blood pressure values, so this label is trusted.
-- Same `member_key` with a different sex or birth year is held for review.
-- Unusable records are stored with a reason, not dropped.
-
-## Member lookup and lists
-| Call | Returns |
+### 5. Use it
+| Page | Address |
 |---|---|
-| `GET /api/v1/care-managers` | Care managers with IDs and member counts |
-| `GET /api/v1/members?careManagerId={id}&page=0&size=50` | A page of members, sorted by name; the filter is optional, size is at most 100 |
-| `GET /api/v1/members/{id}` | One member |
-| `POST /api/v1/members/search` with `{"memberKey":"..."}` | One member, keeping the key out of URLs and logs |
+| API documentation (Swagger UI) | http://localhost:8080/swagger-ui.html |
+| Status page | http://localhost:8080/admin.html |
 
-`{id}` is an internal ID. Another ACO's records return 404. Each member shows whether they can be contacted and, if not, why (`DECEASED`, `OPTED_OUT`, `NO_OPEN_GAPS`).
+In Swagger, click **Authorize** and enter `dev-magnolia-key`. With the provided files the status page shows 112 members, 99 contactable, 8 opted out, 3 deceased and 8 claims.
 
-The source gives care managers by name only, so one care manager is created per name within an ACO. Two people with the same name would be merged; a staff directory or source ID would fix that.
-
-## Try it in the browser
-Swagger UI is at `/swagger-ui.html` (locally http://localhost:8080/swagger-ui.html). Click **Authorize** and enter an API key.
-
-## Worklist
-`GET /api/v1/worklist?careManagerId={id}&page=0&size=50` returns members to contact, most urgent first. Deceased, opted-out and members with no open gaps are left off. Order: risk level, then (within a level) wrong numbers last, then more open gaps, then never contacted or longest since contact. Each entry lists the reasons for its rank and any warnings.
-
-## Outcome logging
-`POST /api/v1/members/{id}/outcomes` with header `Idempotency-Key` and body `{"outcome":"reached","occurredAt":"2026-12-29T10:00:00Z"}`.
-Outcomes: `reached`, `voicemail`, `no_answer`, `wrong_number`, `opted_out`. `occurredAt` is optional and cannot be in the future.
-The latest outcome becomes the member's last contact, which changes their worklist position. `opted_out` removes them from the worklist immediately and permanently: no later export can reverse it. Repeating a call with the same key saves nothing (200 instead of 201); reusing a key for something else returns 409.
-
-## Run with Docker (app + separate database)
-Needs only Docker.
+### 6. Stop
 ```
-docker compose up --build
+docker compose stop      # keeps the data
+docker compose down -v   # removes containers and data
 ```
-- Health check: http://localhost:8080/actuator/health
-- Database: Postgres on localhost:5432; Flyway creates the schema on startup.
 
-Optional: set `DB_USER` and `DB_PASSWORD` in your shell or a local `.env` file (never commit it).
-The defaults are for local development only.
+## Configuration
+| Variable | Purpose | Local default |
+|---|---|---|
+| `API_KEYS` | `tenant:key,tenant:key`; with none set, every API call is refused | `magnolia:dev-magnolia-key,harbor:dev-harbor-key` (set by Docker Compose) |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Database connection | the Compose database |
 
-## Run the app outside Docker
-Needs JDK 21 and Docker (for the database).
+Override them in your shell or a local `.env` file, which Git ignores. The defaults are for local development only.
+
+## Develop without building the image
+Needs JDK 21 and Docker for the database. Set `API_KEYS` first, then:
 ```
 docker compose up -d db
-./mvnw spring-boot:run
+./mvnw spring-boot:run        # Windows: .\mvnw.cmd spring-boot:run
 ```
-On Windows use `mvnw.cmd`. Override the connection with `DB_URL`, `DB_USER`, `DB_PASSWORD`.
-
-## Build and test
-Needs JDK 21 and a running Docker (tests start a temporary Postgres).
+Tests start a temporary Postgres, so Docker must be running:
 ```
 ./mvnw clean verify
 ```
 
-## Planned design
-Java 21, Spring Boot 4, Maven, Spring Data JPA, Flyway, PostgreSQL 16.
-- Idempotent ingest: upsert on member key + payload hash, so re-exports and overlapping pages change nothing.
-- Merge: exact `member_key` with a DOB/sex check, then a strict deterministic fallback; uncertain cases go to a review queue. Newest UTC event time wins per field.
-- Claims, including post-snapshot ones, close BCS-E and CBP gaps; unmatched claims are held and retried.
-- Tenant = the ACO; practice is a filter. No PHI in logs or URLs.
+## API
+Every `/api` call needs `X-API-Key`; the key decides the ACO. Another ACO's records return 404.
 
-Out of scope: deployment, outreach/messaging, fuzzy matching, review UI.
+| Call | Purpose |
+|---|---|
+| `POST /api/v1/ingest/members`, `POST /api/v1/ingest/claims` | Load an export page or the claims feed; safe to replay |
+| `GET /api/v1/care-managers` | Care managers with IDs and member counts |
+| `GET /api/v1/members?careManagerId={id}&page=0&size=50` | Members sorted by name; the filter is optional, size at most 100 |
+| `GET /api/v1/members/{id}` | One member by internal ID |
+| `POST /api/v1/members/search` with `{"memberKey":"..."}` | One member by member key, kept out of URLs and logs |
+| `GET /api/v1/worklist?careManagerId={id}&page=0&size=50` | Members to contact, most urgent first |
+| `POST /api/v1/members/{id}/outcomes` | Log an outreach outcome |
+| `GET /api/v1/admin/status` | Counts for the ACO |
+| `/actuator/health/liveness`, `/actuator/health/readiness` | Health and readiness (no key) |
+
+**Worklist:** deceased, opted-out and members with no open gaps are left off. Order: risk level, then (within a level) wrong numbers last, then more open gaps, then never contacted or longest since contact. Each entry lists the reasons for its rank and any warnings.
+
+**Outcomes:** send header `Idempotency-Key` and body `{"outcome":"reached"}`, optionally with `occurredAt` (ISO-8601 with offset, not in the future). Outcomes are `reached`, `voicemail`, `no_answer`, `wrong_number`, `opted_out`. The latest one becomes the last contact. `opted_out` removes the member from the worklist permanently; no later export reverses it. Repeating a key saves nothing (200 instead of 201); reusing it for something else returns 409.
+
+## Data issues and how they are handled
+- Opt-out is spelled many ways; all are normalised. A blank means no opt-out recorded, and the member stays contactable with a warning (to be confirmed by compliance). An unrecognised value counts as opted out.
+- Timestamps mix `Z` and offsets; all are converted to UTC. The newest snapshot wins, the latest contact wins, and a blank never erases an opt-out or date of death.
+- Claims dated after the member snapshot are applied. A claim marked `closes_gap` with a 2026 service date closes the gap, even if it arrives before the member. The feed has no blood pressure values, so the label is trusted.
+- A `wrong_number` last outcome lowers priority within the risk level.
+- The same `member_key` with a different sex or birth year is held for review.
+- Unusable records are stored with a reason, not dropped.
+
+## Assumptions
+- `member_key` is stable within an ACO, and the API key identifies the ACO, because the files do not.
+- Care managers are given by name only, so one is created per name within an ACO. Two people with the same name would be merged.
+- A member missing from a later export is left unchanged.
+
+## Cut list
+Not built: deployment to a host, matching without `member_key` (every record has one), unmerge, a screen for the review queue, metrics, an audit trail of merges, outreach or messaging.
+
+## Stack
+Java 21, Spring Boot 4, Maven, Spring Data JPA, Flyway, PostgreSQL 16.

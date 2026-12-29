@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Member merge service status</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+  td { border-bottom: 1px solid #ddd; padding: .4rem 0; }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>Service status</h1>
+<p>Health: <strong id="health">checking</strong></p>
+<form id="form">
+  <label>API key <input type="password" id="key" autocomplete="off" required></label>
+  <button>Show counts</button>
+</form>
+<p id="message" role="status"></p>
+<table id="counts"></table>
+<p><a href="swagger-ui.html">API documentation</a></p>
+<script>
+  const labels = { members: "Members", contactable: "Contactable (on the worklist)", optedOut: "Opted out",
+    deceased: "Deceased", claims: "Claims", claimsWithoutMember: "Claims waiting for their member",
+    rejectedRecords: "Rejected records", heldForReview: "Held for review", outcomesLogged: "Outcomes logged" };
+  const el = id => document.getElementById(id);
+
+  fetch("actuator/health/readiness").then(r => r.json()).then(h => el("health").textContent = h.status)
+    .catch(() => el("health").textContent = "unreachable");
+
+  // The key stays in this page's memory: it is not stored and never put in the URL.
+  el("form").addEventListener("submit", async event => {
+    event.preventDefault();
+    el("counts").replaceChildren();
+    el("message").textContent = "Loading";
+    const response = await fetch("api/v1/admin/status", { headers: { "X-API-Key": el("key").value } });
+    if (!response.ok) {
+      el("message").textContent = response.status === 401 ? "Key not accepted." : "Error " + response.status;
+      return;
+    }
+    const counts = await response.json();
+    el("message").textContent = "";
+    for (const [field, label] of Object.entries(labels)) {
+      const row = el("counts").insertRow();
+      row.insertCell().textContent = label;
+      row.insertCell().textContent = counts[field];
+    }
+  });
+</script>
+</body>
+</html>

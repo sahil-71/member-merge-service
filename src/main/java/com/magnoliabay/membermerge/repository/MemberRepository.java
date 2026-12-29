@@ -62,4 +62,43 @@ public interface MemberRepository extends JpaRepository<MemberEntity, UUID> {
 			  AND (cast(cast(:careManagerId AS text) AS uuid) IS NULL
 			       OR care_manager_id = cast(cast(:careManagerId AS text) AS uuid))
 			""";
+
+	@Query(nativeQuery = true, value = """
+			SELECT
+			  (SELECT count(*) FROM member WHERE tenant_id = :tenant) AS "members",
+			  (SELECT count(*) FROM member WHERE tenant_id = :tenant AND deceased_date IS NULL
+			      AND opted_out IS NOT TRUE AND NOT opted_out_by_outreach
+			      AND cardinality(open_gaps) > 0) AS "contactable",
+			  (SELECT count(*) FROM member WHERE tenant_id = :tenant
+			      AND (opted_out IS TRUE OR opted_out_by_outreach)) AS "optedOut",
+			  (SELECT count(*) FROM member WHERE tenant_id = :tenant AND deceased_date IS NOT NULL) AS "deceased",
+			  (SELECT count(*) FROM claim WHERE tenant_id = :tenant) AS "claims",
+			  (SELECT count(*) FROM claim c WHERE c.tenant_id = :tenant AND NOT EXISTS (
+			      SELECT 1 FROM member m WHERE m.tenant_id = c.tenant_id AND m.member_key = c.member_key))
+			      AS "claimsWithoutMember",
+			  (SELECT count(*) FROM rejected_record WHERE tenant_id = :tenant) AS "rejectedRecords",
+			  (SELECT count(*) FROM review_queue WHERE tenant_id = :tenant AND status = 'OPEN') AS "heldForReview",
+			  (SELECT count(*) FROM outreach_outcome WHERE tenant_id = :tenant) AS "outcomesLogged"
+			""")
+	StatusCounts statusCounts(@Param("tenant") String tenant);
+
+	interface StatusCounts {
+		long getMembers();
+
+		long getContactable();
+
+		long getOptedOut();
+
+		long getDeceased();
+
+		long getClaims();
+
+		long getClaimsWithoutMember();
+
+		long getRejectedRecords();
+
+		long getHeldForReview();
+
+		long getOutcomesLogged();
+	}
 }
