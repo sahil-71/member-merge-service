@@ -1,6 +1,8 @@
 package com.magnoliabay.membermerge.repository;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.Modifying;
@@ -39,4 +41,22 @@ public interface IngestRepository extends Repository<RawSourceRecordEntity, Long
 			VALUES (:tenant, :kind, :reason, cast(:payload as jsonb), :hash) ON CONFLICT DO NOTHING""")
 	void saveRejected(@Param("tenant") String tenant, @Param("kind") String kind, @Param("reason") String reason,
 			@Param("payload") String payload, @Param("hash") String hash);
+
+	@Query(nativeQuery = true, value = """
+			SELECT id AS "id", kind AS "kind", reason AS "reason", cast(payload AS text) AS "payload",
+			       received_at AS "receivedAt"
+			FROM rejected_record WHERE tenant_id = :tenant ORDER BY id DESC LIMIT :size OFFSET :offset""")
+	List<RejectedRow> rejected(@Param("tenant") String tenant, @Param("size") int size, @Param("offset") long offset);
+
+	interface RejectedRow {
+		long getId();
+
+		String getKind();
+
+		String getReason();
+
+		String getPayload();
+
+		Instant getReceivedAt();
+	}
 }

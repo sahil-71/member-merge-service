@@ -97,6 +97,11 @@ Every `/api` call needs `X-API-Key`; the key decides the ACO. Another ACO's reco
 
 **Outcomes:** send header `Idempotency-Key` and body `{"outcome":"reached"}`, optionally with `occurredAt` (ISO-8601 with offset, not in the future). Outcomes are `reached`, `voicemail`, `no_answer`, `wrong_number`, `opted_out`. The latest one becomes the last contact. `opted_out` removes the member from the worklist permanently; no later export reverses it. Repeating a key saves nothing (200 instead of 201); reusing it for something else returns 409.
 
+## Operations
+- **Metrics:** `/actuator/prometheus`, including `ingest_records_total` by kind and result. It needs no key and holds no member data or tenant names; restrict it at the network in production.
+- **Dead letters:** `GET /api/v1/admin/rejected` lists records that failed ingestion, with the reason. Fix and send again.
+- **Audit trail:** `GET /api/v1/members/{id}/audit` lists creations, merges (changed field names only) and outcome writes. Gap closures from claims are not audited.
+
 ## Data issues and how they are handled
 - Opt-out is spelled many ways; all are normalised. A blank means no opt-out recorded, and the member stays contactable with a warning (to be confirmed by compliance). An unrecognised value counts as opted out.
 - Timestamps mix `Z` and offsets; all are converted to UTC. The newest snapshot wins, the latest contact wins, and a blank never erases an opt-out or date of death.
@@ -111,7 +116,7 @@ Every `/api` call needs `X-API-Key`; the key decides the ACO. Another ACO's reco
 - A member missing from a later export is left unchanged.
 
 ## Cut list
-Not built: deployment to a host, matching without `member_key` (every record has one), unmerge, a screen for the review queue, metrics, an audit trail of merges, outreach or messaging.
+Not built: deployment to a host, matching without `member_key` (every record has one), unmerge, a screen for the review queue, auditing of claim-driven gap closures, outreach or messaging.
 
 ## Stack
 Java 21, Spring Boot 4, Maven, Spring Data JPA, Flyway, PostgreSQL 16.

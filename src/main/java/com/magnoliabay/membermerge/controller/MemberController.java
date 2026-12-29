@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.magnoliabay.membermerge.dto.AuditResponse;
 import com.magnoliabay.membermerge.dto.CareManagerResponse;
 import com.magnoliabay.membermerge.dto.MemberPageResponse;
 import com.magnoliabay.membermerge.dto.MemberResponse;
@@ -32,6 +33,11 @@ class MemberController {
 	@GetMapping("/members/{id}")
 	MemberResponse byId(@RequestAttribute(ApiKeyFilter.TENANT) String tenant, @PathVariable UUID id) {
 		return members.byId(tenant, id);
+	}
+
+	@GetMapping("/members/{id}/audit")
+	List<AuditResponse> history(@RequestAttribute(ApiKeyFilter.TENANT) String tenant, @PathVariable UUID id) {
+		return members.history(tenant, id);
 	}
 
 	@PostMapping("/members/search")

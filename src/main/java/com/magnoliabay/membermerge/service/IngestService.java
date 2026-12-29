@@ -1,14 +1,20 @@
 package com.magnoliabay.membermerge.service;
 
+import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+import io.micrometer.core.instrument.MeterRegistry;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,8 +29,11 @@ import com.magnoliabay.membermerge.dto.ClaimFeedRequest;
 import com.magnoliabay.membermerge.dto.IngestResponse;
 import com.magnoliabay.membermerge.dto.MemberPageRequest;
 import com.magnoliabay.membermerge.dto.MemberRecord;
+import com.magnoliabay.membermerge.entity.AuditEntity;
 import com.magnoliabay.membermerge.entity.CareManagerEntity;
 import com.magnoliabay.membermerge.entity.MemberEntity;
+import com.magnoliabay.membermerge.enums.AuditAction;
+import com.magnoliabay.membermerge.repository.AuditRepository;
 import com.magnoliabay.membermerge.repository.CareManagerRepository;
 import com.magnoliabay.membermerge.exception.BadRequestException;
 
@@ -40,14 +49,18 @@ public class IngestService {
 	private final ClaimRepository claims;
 	private final CareManagerRepository careManagers;
 	private final IngestRepository ingest;
+	private final AuditRepository audit;
+	private final MeterRegistry metrics;
 	private final JsonMapper json;
 
 	IngestService(MemberRepository members, ClaimRepository claims, CareManagerRepository careManagers,
-			IngestRepository ingest, JsonMapper json) {
+			IngestRepository ingest, AuditRepository audit, MeterRegistry metrics, JsonMapper json) {
 		this.members = members;
 		this.claims = claims;
 		this.careManagers = careManagers;
 		this.ingest = ingest;
+		this.audit = audit;
+		this.metrics = metrics;
 		this.json = json;
 	}
 
@@ -73,7 +86,9 @@ public class IngestService {
 					incoming.lastContactAt());
 			Optional<MemberEntity> stored = members.findByTenantIdAndMemberKey(tenant, incoming.memberKey());
 			if (stored.isEmpty()) {
-				members.save(new MemberEntity(tenant, incoming, careManager(tenant, incoming.careManager())));
+				MemberEntity added = members
+						.save(new MemberEntity(tenant, incoming, careManager(tenant, incoming.careManager())));
+				audit.save(new AuditEntity(tenant, "ingest", AuditAction.MEMBER_CREATED, added.getId(), null));
 				created++;
 			}
 			else if (MemberMerge.conflicts(stored.get().toRecord(), incoming)) {
@@ -90,10 +105,17 @@ public class IngestService {
 				else {
 					// saved by JPA when the transaction commits
 					stored.get().apply(merged, careManager(tenant, merged.careManager()));
+					audit.save(new AuditEntity(tenant, "ingest", AuditAction.MEMBER_MERGED, stored.get().getId(),
+							changedFields(current, merged)));
 					updated++;
 				}
 			}
 		}
+		count("member", "created", created);
+		count("member", "updated", updated);
+		count("member", "unchanged", unchanged);
+		count("member", "rejected", rejected);
+		count("member", "held", held);
 		members.recomputeOpenGaps(tenant);
 		log.info("member ingest: received={} created={} updated={} unchanged={} rejected={} held={}", data.size(),
 				created, updated, unchanged, rejected, held);
@@ -123,6 +145,9 @@ public class IngestService {
 			}
 		}
 		members.recomputeOpenGaps(tenant);
+		count("claim", "created", created);
+		count("claim", "unchanged", unchanged);
+		count("claim", "rejected", rejected);
 		log.info("claim ingest: received={} created={} unchanged={} rejected={}", data.size(), created, unchanged,
 				rejected);
 		return new IngestResponse(data.size(), created, 0, unchanged, rejected, 0);
@@ -134,6 +159,27 @@ public class IngestService {
 		}
 		careManagers.insertIfNew(tenant, name);
 		return careManagers.findByTenantIdAndName(tenant, name).orElseThrow();
+	}
+
+	private void count(String kind, String result, int records) {
+		metrics.counter("ingest.records", "kind", kind, "result", result).increment(records);
+	}
+
+	/** Names only: values are member data and stay out of the audit trail. */
+	private static String changedFields(MemberRecord before, MemberRecord after) {
+		return Arrays.stream(MemberRecord.class.getRecordComponents()).map(RecordComponent::getName)
+				.filter(name -> !name.equals("payloadHash"))
+				.filter(name -> !Objects.equals(value(before, name), value(after, name)))
+				.collect(Collectors.joining(","));
+	}
+
+	private static Object value(MemberRecord record, String component) {
+		try {
+			return MemberRecord.class.getMethod(component).invoke(record);
+		}
+		catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
 	}
 
 	private void reject(String tenant, String kind, Exception e, String payload, String hash) {

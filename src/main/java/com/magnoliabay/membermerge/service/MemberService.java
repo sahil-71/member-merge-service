@@ -9,6 +9,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.magnoliabay.membermerge.dto.AuditResponse;
 import com.magnoliabay.membermerge.dto.CareManagerResponse;
 import com.magnoliabay.membermerge.dto.MemberPageResponse;
 import com.magnoliabay.membermerge.dto.MemberResponse;
@@ -16,6 +17,7 @@ import com.magnoliabay.membermerge.entity.MemberEntity;
 import com.magnoliabay.membermerge.enums.ContactBlocker;
 import com.magnoliabay.membermerge.exception.BadRequestException;
 import com.magnoliabay.membermerge.exception.NotFoundException;
+import com.magnoliabay.membermerge.repository.AuditRepository;
 import com.magnoliabay.membermerge.repository.CareManagerRepository;
 import com.magnoliabay.membermerge.repository.MemberRepository;
 
@@ -27,10 +29,12 @@ public class MemberService {
 
 	private final MemberRepository members;
 	private final CareManagerRepository careManagers;
+	private final AuditRepository audit;
 
-	MemberService(MemberRepository members, CareManagerRepository careManagers) {
+	MemberService(MemberRepository members, CareManagerRepository careManagers, AuditRepository audit) {
 		this.members = members;
 		this.careManagers = careManagers;
+		this.audit = audit;
 	}
 
 	public MemberResponse byId(String tenant, UUID id) {
@@ -53,6 +57,12 @@ public class MemberService {
 				: members.findByTenantIdAndCareManagerId(tenant, careManagerId, request);
 		return new MemberPageResponse(page, size, found.getTotalElements(),
 				found.map(MemberService::response).getContent());
+	}
+
+	public List<AuditResponse> history(String tenant, UUID id) {
+		byId(tenant, id); // 404 for unknown members and other tenants
+		return audit.findByTenantIdAndTargetOrderById(tenant, id.toString()).stream()
+				.map(a -> new AuditResponse(a.getAction(), a.getActor(), a.getDetail(), a.getAt())).toList();
 	}
 
 	public List<CareManagerResponse> careManagers(String tenant) {

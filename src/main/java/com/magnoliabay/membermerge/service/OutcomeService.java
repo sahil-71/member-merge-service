@@ -11,12 +11,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.magnoliabay.membermerge.dto.OutcomeRequest;
 import com.magnoliabay.membermerge.dto.OutcomeResponse;
+import com.magnoliabay.membermerge.entity.AuditEntity;
 import com.magnoliabay.membermerge.entity.MemberEntity;
 import com.magnoliabay.membermerge.entity.OutcomeEntity;
+import com.magnoliabay.membermerge.enums.AuditAction;
 import com.magnoliabay.membermerge.enums.OutreachOutcome;
 import com.magnoliabay.membermerge.exception.BadRequestException;
 import com.magnoliabay.membermerge.exception.ConflictException;
 import com.magnoliabay.membermerge.exception.NotFoundException;
+import com.magnoliabay.membermerge.repository.AuditRepository;
 import com.magnoliabay.membermerge.repository.IngestRepository;
 import com.magnoliabay.membermerge.repository.MemberRepository;
 import com.magnoliabay.membermerge.repository.OutcomeRepository;
@@ -27,11 +30,14 @@ public class OutcomeService {
 	private final MemberRepository members;
 	private final OutcomeRepository outcomes;
 	private final IngestRepository ingest;
+	private final AuditRepository audit;
 
-	OutcomeService(MemberRepository members, OutcomeRepository outcomes, IngestRepository ingest) {
+	OutcomeService(MemberRepository members, OutcomeRepository outcomes, IngestRepository ingest,
+			AuditRepository audit) {
 		this.members = members;
 		this.outcomes = outcomes;
 		this.ingest = ingest;
+		this.audit = audit;
 	}
 
 	@Transactional
@@ -56,6 +62,7 @@ public class OutcomeService {
 		OutcomeEntity outcome = outcomes
 				.save(new OutcomeEntity(tenant, memberId, chosen, occurredAt, idempotencyKey));
 		member.recordOutcome(chosen, occurredAt);
+		audit.save(new AuditEntity(tenant, "api", AuditAction.OUTCOME_RECORDED, memberId, chosen.value()));
 		return response(outcome, false);
 	}
 
