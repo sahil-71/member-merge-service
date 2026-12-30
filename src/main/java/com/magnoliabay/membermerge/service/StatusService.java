@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.magnoliabay.membermerge.dto.HeldRecordResponse;
 import com.magnoliabay.membermerge.dto.RejectedRecordResponse;
 import com.magnoliabay.membermerge.dto.StatusResponse;
 import com.magnoliabay.membermerge.repository.IngestRepository;
@@ -26,6 +27,15 @@ public class StatusService {
 		var c = members.statusCounts(tenant);
 		return new StatusResponse(c.getMembers(), c.getContactable(), c.getOptedOut(), c.getDeceased(), c.getClaims(),
 				c.getClaimsWithoutMember(), c.getRejectedRecords(), c.getHeldForReview(), c.getOutcomesLogged());
+	}
+
+	@Transactional(readOnly = true)
+	public List<HeldRecordResponse> heldRecords(String tenant, int page, int size) {
+		MemberService.checkPage(page, size);
+		return ingest.heldRecords(tenant, size, (long) page * size).stream()
+				.map(r -> new HeldRecordResponse(r.getId(), r.getMemberId(), r.getMemberKey(), r.getReason(),
+						r.getPayload(), r.getReceivedAt()))
+				.toList();
 	}
 
 	@Transactional(readOnly = true)

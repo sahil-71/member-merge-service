@@ -8,5 +8,6 @@ import java.util.List;
 public record MemberRecord(String memberKey, String firstName, String lastName, String sex, Integer birthYear,
 		String preferredLanguage, String phone, String careManager, String riskLevel, List<String> reportedGaps,
 		OffsetDateTime lastContactAt, String lastContactOutcome, Boolean optedOut, LocalDate optOutAsOf,
-		LocalDate deceasedDate, LocalDate snapshotDate, String payloadHash) {
+		LocalDate deceasedDate, LocalDate snapshotDate, String payloadHash, OffsetDateTime consentRecordedAt,
+		OffsetDateTime sourceUpdatedAt) {
 }

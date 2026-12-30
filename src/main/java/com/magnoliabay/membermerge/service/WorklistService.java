@@ -41,6 +41,9 @@ public class WorklistService {
 	/** Listed in the order the sort applies them. */
 	static List<String> reasons(MemberEntity m) {
 		List<String> reasons = new ArrayList<>();
+		if (m.isHeldForReview()) {
+			reasons.add("Identity under review");
+		}
 		reasons.add(RiskLevel.from(m.getRiskLevel()).map(level -> level.value() + " risk")
 				.orElse("Risk level not recognised"));
 		if (OutreachOutcome.WRONG_NUMBER.value().equals(m.getLastContactOutcome())) {

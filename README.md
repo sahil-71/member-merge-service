@@ -51,7 +51,7 @@ Running the same commands again changes nothing: every record is reported as `un
 | API documentation (Swagger UI) | http://localhost:8080/swagger-ui.html |
 | Status page | http://localhost:8080/admin.html |
 
-In Swagger, click **Authorize** and enter `dev-magnolia-key`. With the provided files the status page shows 112 members, 99 contactable, 8 opted out, 3 deceased and 8 claims.
+In Swagger, click **Authorize** and enter `dev-magnolia-key`. With the provided files the status page shows 112 members (fewer than 99 contactable, because blank consent is excluded), 8 opted out, 3 deceased and 8 claims.
 
 ### 6. Stop
 ```
@@ -93,7 +93,7 @@ Every `/api` call needs `X-API-Key`; the key decides the ACO. Another ACO's reco
 | `GET /api/v1/admin/status` | Counts for the ACO |
 | `/actuator/health/liveness`, `/actuator/health/readiness` | Health and readiness (no key) |
 
-**Worklist:** deceased, opted-out and members with no open gaps are left off. Order: risk level, then (within a level) wrong numbers last, then more open gaps, then never contacted or longest since contact. Each entry lists the reasons for its rank and any warnings.
+**Worklist:** deceased, opted-out, members with no consent on file and members with no open gaps are left off. Order: risk level, then (within a level) wrong numbers last, then more open gaps, then never contacted or longest since contact. Each entry lists the reasons for its rank and any warnings.
 
 **Outcomes:** send header `Idempotency-Key` and body `{"outcome":"reached"}`, optionally with `occurredAt` (ISO-8601 with offset, not in the future). Outcomes are `reached`, `voicemail`, `no_answer`, `wrong_number`, `opted_out`. The latest one becomes the last contact. `opted_out` removes the member from the worklist permanently; no later export reverses it. Repeating a key saves nothing (200 instead of 201); reusing it for something else returns 409.
 
@@ -103,7 +103,9 @@ Every `/api` call needs `X-API-Key`; the key decides the ACO. Another ACO's reco
 - **Audit trail:** `GET /api/v1/members/{id}/audit` lists creations, merges (changed field names only) and outcome writes. Gap closures from claims are not audited.
 
 ## Data issues and how they are handled
-- Opt-out is spelled many ways; all are normalised. A blank means no opt-out recorded, and the member stays contactable with a warning (to be confirmed by compliance). An unrecognised value counts as opted out.
+- Opt-out is spelled many ways; all are normalised. A blank means no consent on file, so the member is not contactable until a preference is recorded. An unrecognised value counts as opted out.
+- Member export v1 and v2 are accepted together. Consent follows [docs/consent-rule.md](docs/consent-rule.md); see also the [v2 change note](docs/change-note-v2.md). `V2_ENABLED=false` rejects v2 records, including their revocations.
+- `GET /api/v1/admin/review-queue` lists records held because sex or birth year does not match the stored member.
 - Timestamps mix `Z` and offsets; all are converted to UTC. The newest snapshot wins, the latest contact wins, and a blank never erases an opt-out or date of death.
 - Claims dated after the member snapshot are applied. A claim marked `closes_gap` with a 2026 service date closes the gap, even if it arrives before the member. The feed has no blood pressure values, so the label is trusted.
 - A `wrong_number` last outcome lowers priority within the risk level.
@@ -133,4 +135,4 @@ Java 21, Spring Boot 4, Maven, Spring Data JPA, Flyway, PostgreSQL 16.
 **Store:** Postgres. Its transactions and unique constraints enforce idempotency. It gives up easy horizontal write scaling: all writes go to one primary, and large total counts become slow. With 5M records per tenant arriving from about 120 feeds, I would partition tables by tenant, add read replicas, cache counts and, if one primary cannot absorb writes, shard by tenant.
 
 ## AI-usage note
-I used Claude Code (Claude) to plan, write the code, tests and documents, and run builds. One AI output we fixed: while moving the page-size check into a shared method, Claude's edit made the method call itself. It compiled, but the worklist returned nothing when run against the data; the logs showed a StackOverflowError. I made the scope and design decisions: blank opt-out means contactable, layered packages, Spring Data JPA over JDBC, a care manager table, enums, Swagger, a Postgres image that accepts my timezone, permanent phone opt-outs, and local-only deployment. I reviewed the work step by step.
+I used Claude Code (Claude) to plan, write the code, tests and documents, and run builds. One AI output we fixed: while moving the page-size check into a shared method, Claude's edit made the method call itself. It compiled, but the worklist returned nothing when run against the data; the logs showed a StackOverflowError. I made the scope and design decisions: blank opt-out means contactable (later reversed by the compliance consent rule), layered packages, Spring Data JPA over JDBC, a care manager table, enums, Swagger, a Postgres image that accepts my timezone, permanent phone opt-outs, and local-only deployment. I reviewed the work step by step.

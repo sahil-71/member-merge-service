@@ -20,7 +20,8 @@ class MemberMergeTest {
 			String died) {
 		return new MemberRecord("K1", "Test", "Person", "F", 1960, "en", phone, "CM", "High", List.of("CBP"),
 				Normalizer.utc(contact), contact == null ? null : "reached", optedOut,
-				optedOut == null ? null : snapshot, Normalizer.date(died), snapshot, snapshot + "-" + phone);
+				optedOut == null ? null : snapshot, Normalizer.date(died), snapshot, snapshot + "-" + phone, null,
+				null);
 	}
 
 	@Test
@@ -45,6 +46,27 @@ class MemberMergeTest {
 		assertEquals("222", merged.phone());
 		assertTrue(merged.optedOut(), "a blank must not erase an opt-out");
 		assertEquals(LocalDate.parse("2026-11-10"), merged.deceasedDate());
+	}
+
+	@Test
+	void onlyALaterV2GrantLiftsAnOptOut() {
+		MemberRecord optedOut = record(OLD, "111", null, true, null);
+		MemberRecord v1No = record(NEW, "111", null, false, null);
+		assertTrue(MemberMerge.merge(optedOut, v1No).optedOut());
+		assertTrue(MemberMerge.merge(v1No, optedOut).optedOut());
+
+		MemberRecord earlierGrant = v2Consent("2026-11-30T10:00:00Z", false);
+		MemberRecord laterGrant = v2Consent("2026-12-05T10:00:00Z", false);
+		assertTrue(MemberMerge.merge(optedOut, earlierGrant).optedOut());
+		assertEquals(Boolean.FALSE, MemberMerge.merge(optedOut, laterGrant).optedOut());
+		assertEquals(Boolean.FALSE, MemberMerge.merge(laterGrant, optedOut).optedOut());
+		assertTrue(MemberMerge.merge(v2Consent("2026-12-06T10:00:00Z", true), v1No).optedOut());
+	}
+
+	private static MemberRecord v2Consent(String recordedAt, boolean optedOut) {
+		var at = Normalizer.utc(recordedAt);
+		return new MemberRecord("K1", "Test", "Person", "F", 1960, "en", "111", "CM", "High", List.of("CBP"), null,
+				null, optedOut, at.toLocalDate(), null, NEW, recordedAt, at, at);
 	}
 
 	@Test

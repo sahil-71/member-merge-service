@@ -18,6 +18,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,9 +53,15 @@ public class IngestService {
 	private final AuditRepository audit;
 	private final MeterRegistry metrics;
 	private final JsonMapper json;
+	private final boolean v2Enabled;
+	private final LocalDate v1Cutoff;
 
 	IngestService(MemberRepository members, ClaimRepository claims, CareManagerRepository careManagers,
-			IngestRepository ingest, AuditRepository audit, MeterRegistry metrics, JsonMapper json) {
+			IngestRepository ingest, AuditRepository audit, MeterRegistry metrics, JsonMapper json,
+			@Value("${app.v2-enabled:true}") boolean v2Enabled,
+			@Value("${app.v1-cutoff:2026-12-21}") String v1Cutoff) {
+		this.v1Cutoff = LocalDate.parse(v1Cutoff);
+		this.v2Enabled = v2Enabled;
 		this.members = members;
 		this.claims = claims;
 		this.careManagers = careManagers;
@@ -75,12 +82,25 @@ public class IngestService {
 			String hash = sha256(payload);
 			MemberRecord incoming;
 			try {
+				if (!v2Enabled && Normalizer.isV2(node)) {
+					throw new IllegalArgumentException("v2 records are not enabled");
+				}
 				incoming = Normalizer.member(node, snapshot, hash);
 			}
 			catch (IllegalArgumentException | DateTimeParseException e) {
 				reject(tenant, "MEMBER", e, payload, hash);
 				rejected++;
 				continue;
+			}
+			if (Normalizer.unreliableGaps(node)) {
+				// The rest of the record still applies; this entry makes the ignored gap list visible.
+				ingest.saveRejected(tenant, "MEMBER_GAPS", "gap list missing or unrecognised, stored gaps kept",
+						payload, hash);
+			}
+			if (!Normalizer.isV2(node) && !snapshot.isBefore(v1Cutoff)) {
+				// Accepted and merged as usual; the entry is for raising with the vendor.
+				ingest.saveRejected(tenant, "MEMBER_V1_AFTER_CUTOFF", "accepted: v1 record after the v1 cutoff",
+						payload, hash);
 			}
 			Optional<Long> newRawId = ingest.saveRaw(tenant, incoming.memberKey(), payload, hash,
 					incoming.lastContactAt());
@@ -94,6 +114,14 @@ public class IngestService {
 			else if (MemberMerge.conflicts(stored.get().toRecord(), incoming)) {
 				newRawId.ifPresent(rawId -> ingest.holdForReview(tenant, rawId, incoming.memberKey(),
 						"SEX_OR_BIRTH_YEAR_CONFLICT"));
+				MemberRecord current = stored.get().toRecord();
+				MemberRecord restricted = MemberMerge.restrictions(current, incoming);
+				stored.get().markHeldForReview();
+				if (!restricted.equals(current)) {
+					stored.get().apply(restricted, stored.get().getCareManager());
+					audit.save(new AuditEntity(tenant, "ingest", AuditAction.MEMBER_RESTRICTED, stored.get().getId(),
+							changedFields(current, restricted)));
+				}
 				held++;
 			}
 			else {

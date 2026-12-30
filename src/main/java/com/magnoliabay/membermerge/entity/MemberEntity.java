@@ -53,6 +53,9 @@ public class MemberEntity {
 	private LocalDate snapshotDate;
 	private String payloadHash;
 	private OffsetDateTime updatedAt;
+	private OffsetDateTime consentRecordedAt;
+	private OffsetDateTime sourceUpdatedAt;
+	private boolean heldForReview;
 
 	protected MemberEntity() {
 	}
@@ -72,7 +75,7 @@ public class MemberEntity {
 		phone = r.phone();
 		careManager = manager;
 		riskLevel = r.riskLevel();
-		reportedGaps = new ArrayList<>(r.reportedGaps());
+		reportedGaps = r.reportedGaps() == null ? new ArrayList<>() : new ArrayList<>(r.reportedGaps());
 		lastContactAt = r.lastContactAt();
 		lastContactOutcome = r.lastContactOutcome();
 		optedOut = r.optedOut();
@@ -80,6 +83,8 @@ public class MemberEntity {
 		deceasedDate = r.deceasedDate();
 		snapshotDate = r.snapshotDate();
 		payloadHash = r.payloadHash();
+		consentRecordedAt = r.consentRecordedAt();
+		sourceUpdatedAt = r.sourceUpdatedAt();
 		updatedAt = OffsetDateTime.now(ZoneOffset.UTC);
 	}
 
@@ -88,7 +93,17 @@ public class MemberEntity {
 				careManager == null ? null : careManager.getName(),
 				riskLevel, List.copyOf(reportedGaps),
 				lastContactAt == null ? null : lastContactAt.withOffsetSameInstant(ZoneOffset.UTC), lastContactOutcome,
-				optedOut, optOutAsOf, deceasedDate, snapshotDate, payloadHash);
+				optedOut, optOutAsOf, deceasedDate, snapshotDate, payloadHash,
+				consentRecordedAt == null ? null : consentRecordedAt.withOffsetSameInstant(ZoneOffset.UTC),
+				sourceUpdatedAt == null ? null : sourceUpdatedAt.withOffsetSameInstant(ZoneOffset.UTC));
+	}
+
+	public void markHeldForReview() {
+		heldForReview = true;
+	}
+
+	public boolean isHeldForReview() {
+		return heldForReview;
 	}
 
 	public UUID getId() {

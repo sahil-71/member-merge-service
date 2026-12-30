@@ -57,7 +57,7 @@ public interface MemberRepository extends JpaRepository<MemberEntity, UUID> {
 
 	String WORKLIST_FILTER = """
 			FROM member
-			WHERE tenant_id = :tenant AND deceased_date IS NULL AND opted_out IS NOT TRUE AND NOT opted_out_by_outreach
+			WHERE tenant_id = :tenant AND deceased_date IS NULL AND opted_out IS FALSE AND NOT opted_out_by_outreach
 			  AND cardinality(open_gaps) > 0
 			  AND (cast(cast(:careManagerId AS text) AS uuid) IS NULL
 			       OR care_manager_id = cast(cast(:careManagerId AS text) AS uuid))
@@ -67,7 +67,7 @@ public interface MemberRepository extends JpaRepository<MemberEntity, UUID> {
 			SELECT
 			  (SELECT count(*) FROM member WHERE tenant_id = :tenant) AS "members",
 			  (SELECT count(*) FROM member WHERE tenant_id = :tenant AND deceased_date IS NULL
-			      AND opted_out IS NOT TRUE AND NOT opted_out_by_outreach
+			      AND opted_out IS FALSE AND NOT opted_out_by_outreach
 			      AND cardinality(open_gaps) > 0) AS "contactable",
 			  (SELECT count(*) FROM member WHERE tenant_id = :tenant
 			      AND (opted_out IS TRUE OR opted_out_by_outreach)) AS "optedOut",

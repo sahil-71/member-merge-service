@@ -22,6 +22,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      V2_ENABLED: ${V2_ENABLED:-true}
       DB_URL: jdbc:postgresql://db:5432/membermerge
       DB_USER: ${DB_USER:-membermerge}
       DB_PASSWORD: ${DB_PASSWORD:-membermerge}

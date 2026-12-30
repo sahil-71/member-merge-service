@@ -19,6 +19,10 @@ springdoc:
 
 app:
   api-keys: ${API_KEYS:}
+  # false rejects v2 records (they stay listed under /api/v1/admin/rejected and can be replayed)
+  v2-enabled: ${V2_ENABLED:true}
+  # v1 records in a snapshot dated on or after this are accepted but listed under /api/v1/admin/rejected
+  v1-cutoff: ${V1_CUTOFF:2026-12-21}
 
 management:
   endpoints:

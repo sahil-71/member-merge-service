@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -47,6 +48,27 @@ public interface IngestRepository extends Repository<RawSourceRecordEntity, Long
 			       received_at AS "receivedAt"
 			FROM rejected_record WHERE tenant_id = :tenant ORDER BY id DESC LIMIT :size OFFSET :offset""")
 	List<RejectedRow> rejected(@Param("tenant") String tenant, @Param("size") int size, @Param("offset") long offset);
+
+	@Query(nativeQuery = true, value = """
+			SELECT q.id AS "id", m.id AS "memberId", m.member_key AS "memberKey", q.reason AS "reason",
+			       cast(r.payload AS text) AS "payload", r.received_at AS "receivedAt"
+			FROM review_queue q JOIN member m ON m.id = q.member_id JOIN raw_source_record r ON r.id = q.raw_id
+			WHERE q.tenant_id = :tenant AND q.status = 'OPEN' ORDER BY q.id DESC LIMIT :size OFFSET :offset""")
+	List<ReviewRow> heldRecords(@Param("tenant") String tenant, @Param("size") int size, @Param("offset") long offset);
+
+	interface ReviewRow {
+		long getId();
+
+		UUID getMemberId();
+
+		String getMemberKey();
+
+		String getReason();
+
+		String getPayload();
+
+		Instant getReceivedAt();
+	}
 
 	interface RejectedRow {
 		long getId();

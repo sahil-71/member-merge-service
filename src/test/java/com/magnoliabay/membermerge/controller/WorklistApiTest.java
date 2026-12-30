@@ -40,15 +40,16 @@ class WorklistApiTest {
 		db.sql("TRUNCATE member, care_manager, claim, rejected_record, review_queue, raw_source_record CASCADE")
 				.update();
 		ingest("2026-12-14",
-				member("LOW", "Low", "\"CBP\"", null, null, "", null),
-				member("TOP", "Very High", "\"CBP\"", null, null, "", null),
-				member("WRONG", "High", "\"CBP\"", null, "wrong_number", "", null),
-				member("OLD", "High", "\"CBP\"", "2026-11-01T10:00:00Z", "reached", "", null),
-				member("NEVER", "High", "\"CBP\"", null, null, "", null),
-				member("TWO", "High", "\"CBP\",\"BCS-E\"", "2026-12-01T10:00:00Z", "reached", "", null),
+				member("LOW", "Low", "\"CBP\"", null, null, "N", null),
+				member("TOP", "Very High", "\"CBP\"", null, null, "N", null),
+				member("WRONG", "High", "\"CBP\"", null, "wrong_number", "N", null),
+				member("OLD", "High", "\"CBP\"", "2026-11-01T10:00:00Z", "reached", "N", null),
+				member("NEVER", "High", "\"CBP\"", null, null, "N", null),
+				member("TWO", "High", "\"CBP\",\"BCS-E\"", "2026-12-01T10:00:00Z", "reached", "N", null),
 				member("OUT", "Very High", "\"CBP\"", null, null, "yes", null),
-				member("DIED", "Very High", "\"CBP\"", null, null, "", "2026-11-10"),
-				member("DONE", "Very High", "", null, null, "", null));
+				member("BLANK", "Very High", "\"CBP\"", null, null, "", null),
+				member("DIED", "Very High", "\"CBP\"", null, null, "N", "2026-11-10"),
+				member("DONE", "Very High", "", null, null, "N", null));
 	}
 
 	private static String json(String value) {
